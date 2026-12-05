@@ -585,7 +585,13 @@ document.addEventListener('click',e=>{
   if(a==='addplayer')return addPlayer();
   if(a==='editgame'){draft=newDraft(db.games.find(g=>g.id===b.dataset.id));return go('edit')}
   if(a==='delgame'){if(confirm('Supprimer définitivement cette partie ?')){db.games=db.games.filter(g=>g.id!==b.dataset.id);save();go('games')}return}
-  if(a==='renplayer'){const p=P(b.dataset.id),n=(prompt('Nouveau nom',p.name)||'').trim();if(n){p.name=n;save();render()}return}
+  if(a==='renplayer'){const p=P(b.dataset.id),n=(prompt('Nouveau nom (celui d\'un joueur existant pour fusionner les deux profils)',p.name)||'').trim();if(!n||n===p.name)return;
+    const o=db.players.find(x=>x.id!==p.id&&x.name.toLowerCase()===n.toLowerCase());
+    if(!o){p.name=n;save();return render()}
+    // même nom qu'un autre profil : ses parties passent à cet autre profil
+    if(db.games.some(g=>g.results.some(r=>r.pid===p.id)&&g.results.some(r=>r.pid===o.id)))return alert('Impossible de fusionner : '+p.name+' et '+o.name+' ont joué une même partie.');
+    if(!confirm('Fusionner '+p.name+' avec '+o.name+' ? Toutes ses parties passent au profil '+o.name+'.'))return;
+    db.games.forEach(g=>g.results.forEach(r=>{if(r.pid===p.id)r.pid=o.id}));db.players=db.players.filter(x=>x.id!==p.id);save();toast('Profils fusionnés');return go('player',o.id)}
   if(a==='delplayer'){if(confirm('Supprimer ce profil ?')){db.players=db.players.filter(p=>p.id!==b.dataset.id);save();go('players')}return}
   if(a==='export')return exportData();
   if(a==='pasteimp'){const t=document.getElementById('paste').value,i=t.indexOf('{'),j=t.lastIndexOf('}');
