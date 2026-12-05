@@ -216,8 +216,8 @@ const CATS=[
  {k:'lea',n:'Leaders',s:'Leaders',c:'#f1eee6',h:'Cartes blanches',ext:'leaders'},
  {k:'cit',n:'Cités',s:'Cités',c:'#0c0d10',b:'#646b7d',h:'Cartes noires',ext:'cities'},
  {k:'nav',n:'Conflits navals',s:'Naval',c:'#2fb0c6',h:'Victoires moins défaites en mer',ext:'armada'},
- {k:'shi',n:'Chantier naval',s:'Chantier',c:'#2a7da0',h:'Avancée des navires',ext:'armada'},
- {k:'isl',n:'Îles',s:'Îles',c:'#66d1ae',h:'Cartes Île',ext:'armada'}
+ {k:'shi',n:'Flotte et îles',s:'Flotte',c:'#66d1ae',h:'Chantier naval et cartes Île',ext:'armada'},
+ {k:'adj',n:'Écart à vérifier',s:'Écart',c:'#7c8494',h:'Différence entre les cases relues et le total écrit sur la feuille',adj:1}
 ];
 const EXTS=[['leaders','Leaders'],['cities','Cities'],['armada','Armada']];
 const WONDERS=['Alexandrie','Babylone','Éphèse','Gizeh','Halicarnasse','Olympie','Rhodes','Rome','Abou Simbel','Pétra','Byzance','Syracuse','Grande Muraille','Stonehenge','Manneken Pis','Carthage','Ur','Catane'];
@@ -272,15 +272,18 @@ const mc=(c,l)=>`<span class="mc ${l?'l':''}" style="background:${c.c}"></span>`
 let db=load();
 let view={n:'home'};
 let draft=null;
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.players&&d.games)return d}catch(e){}return{players:[],games:[],v:1}}
+function mig(s){if(s&&s.isl!=null){s.shi=(Number(s.shi)||0)+(Number(s.isl)||0);delete s.isl}return s||{}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.players&&d.games){
+  // anciennes parties : les îles rejoignent la ligne « Flotte et îles »
+  d.games.forEach(g=>g.results.forEach(r=>mig(r.s)));return d}}catch(e){}return{players:[],games:[],v:1}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db))}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const P=id=>db.players.find(p=>p.id===id)||{id,name:'?',color:'#888'};
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
-const fdate=s=>{if(!s)return'';const[y,m,d]=s.split('-');return`${d}/${m}/${y}`};
+const fdate=s=>{if(!s)return'Sans date';const[y,m,d]=s.split('-');return`${d}/${m}/${y}`};
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
-const ldate=s=>{const[y,m,d]=s.split('-');return`${+d}${+d===1?'er':''} ${MONTHS[m-1]} ${y}`};
+const ldate=s=>{if(!s)return'Date inconnue';const[y,m,d]=s.split('-');return`${+d}${+d===1?'er':''} ${MONTHS[m-1]} ${y}`};
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 const f1=x=>(Math.round(x*10)/10||0).toLocaleString('fr-FR');
 const pct=x=>Math.round(x*100)+' %';
@@ -289,7 +292,7 @@ const ord=r=>r===1?'1er':r+'e';
 const av=(p,s)=>`<span class="av ${s||''}" style="background:${p.color}">${esc((p.name||'?').trim().charAt(0).toUpperCase())}</span>`;
 
 /* ---------- Calculs ---------- */
-function cats(g){return CATS.filter(c=>!c.ext||(g.ext&&g.ext[c.ext]))}
+function cats(g){return CATS.filter(c=>c.adj?g.results.some(r=>r.s&&r.s.adj):!c.ext||(g.ext&&g.ext[c.ext]))}
 function total(g,r){return cats(g).reduce((t,c)=>t+(Number(r.s&&r.s[c.k])||0),0)}
 function bestScience(a,b,c,w,set){let best=0;for(let i=0;i<=w;i++)for(let j=0;j<=w-i;j++){const x=a+i,y=b+j,z=c+w-i-j;best=Math.max(best,x*x+y*y+z*z+set*Math.min(x,y,z))}return best}
 function ranked(g){ // classement : total, puis pièces en cas d'égalité
@@ -299,7 +302,7 @@ function ranked(g){ // classement : total, puis pièces en cas d'égalité
   rs.forEach((r,i)=>{r.rank=i&&cmp(rs[i-1],r)===0?rs[i-1].rank:i+1});
   return rs;
 }
-const gamesAsc=()=>[...db.games].sort((a,b)=>a.date.localeCompare(b.date)||(a.created||0)-(b.created||0));
+const gamesAsc=()=>[...db.games].sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.created||0)-(b.created||0));
 const gamesDesc=()=>gamesAsc().reverse();
 function stats(){
   const S={};db.players.forEach(p=>S[p.id]={p,games:0,wins:0,tot:[],ranks:[],best:null,cat:{},wonders:{},hist:[],streak:0,maxStreak:0,h2h:{}});
@@ -311,7 +314,7 @@ function stats(){
       s.games++;s.tot.push(r.total);s.ranks.push(r.rank);s.hist.push({d:g.date,t:r.total,w:r.rank===1});
       if(r.rank===1){s.wins++;s.streak++;s.maxStreak=Math.max(s.maxStreak,s.streak)}else s.streak=0;
       if(!s.best||r.total>s.best.v)s.best={v:r.total,g};
-      cs.forEach(c=>{const v=Number(r.s&&r.s[c.k])||0;(s.cat[c.k]=s.cat[c.k]||[]).push(v);
+      cs.forEach(c=>{if(c.adj)return;const v=Number(r.s&&r.s[c.k])||0;(s.cat[c.k]=s.cat[c.k]||[]).push(v);
         if(!rec.cat[c.k]||v>rec.cat[c.k].v)rec.cat[c.k]={v,pid:r.pid,g}});
       if(r.wonder){const key=r.wonder;const w=W[key]=W[key]||{n:key,plays:0,wins:0,tot:[],A:0,B:0};w.plays++;w.tot.push(r.total);if(r.rank===1)w.wins++;if(r.side)w[r.side]++;
         const pw=s.wonders[key]=s.wonders[key]||{plays:0,wins:0};pw.plays++;if(r.rank===1)pw.wins++}
@@ -382,7 +385,7 @@ function gameLine(g){
   return `<button class="it" data-a="go" data-n="game" data-id="${g.id}">
     ${av(P(win[0].pid))}
     <div class="sp"><div class="b ell">${win.map(r=>esc(P(r.pid).name)).join(' et ')}</div>
-    <div class="sm mut ell">${fdate(g.date)} · ${rs.length} joueurs${g.place?' · '+esc(g.place):''}</div></div>
+    <div class="sm mut ell">${g.date?fdate(g.date):esc(g.label||'Sans date')} · ${rs.length} joueurs${g.place?' · '+esc(g.place):''}</div></div>
     <b class="num gold" style="font:700 22px var(--disp)">${win[0].total}</b><span class="chev">${ic('chev')}</span></button>`;
 }
 function vHome(){
@@ -393,7 +396,7 @@ function vHome(){
   const hot=st.board.filter(s=>s.streak>=2).sort((a,b)=>b.streak-a.streak)[0];
   h+=`<button class="hero" data-a="go" data-n="game" data-id="${g.id}">
     <span class="wm">${svg(WG[win[0].wonder]||IC.crown)}</span>
-    <div class="k">${ic('crown')}Dernière partie · ${ldate(g.date)}</div>
+    <div class="k">${ic('crown')}Dernière partie · ${g.date?ldate(g.date):esc(g.label||'date inconnue')}</div>
     <div class="big">${win.map(r=>esc(P(r.pid).name)).join(' et ')}</div>
     <div class="pts"><b class="num">${win[0].total}</b> points${win[0].wonder?' avec '+esc(win[0].wonder):''}${rest[0]?` · ${win[0].total-rest[0].total} d'avance`:''}</div>
     ${comp(g,win[0],win[0].total)}
@@ -414,7 +417,7 @@ function vGames(){
   let h=`<header class="top"><div><h1>Parties</h1><div class="sub">${gs.length?pl(gs.length,'partie')+' au carnet':'Rien au carnet'}</div></div></header>`;
   if(!gs.length)return h+`<div class="empty"><div class="g">${ic('list')}</div><div class="ti">Aucune partie enregistrée</div><p>Chaque partie saisie arrive ici, classée par année.</p><button class="btn" data-a="new">${ic('plus')}Nouvelle partie</button></div>`;
   let y='';
-  gs.forEach(g=>{const yy=g.date.slice(0,4);if(yy!==y){h+=(y?'</div>':'')+`<h2>${yy}</h2><div class="card list">`;y=yy}h+=gameLine(g)});
+  gs.forEach(g=>{const yy=(g.date||'').slice(0,4)||'Sans date';if(yy!==y){h+=(y?'</div>':'')+`<h2>${yy}</h2><div class="card list">`;y=yy}h+=gameLine(g)});
   return h+'</div>';
 }
 function vGame(){
@@ -422,8 +425,8 @@ function vGame(){
   const rs=ranked(g),cs=cats(g),max=rs[0].total;
   const top=rs.slice(0,3),order=top.length===3?[1,0,2]:top.map((_,i)=>i),hts=[112,80,58];
   let h=`<button class="back" data-a="go" data-n="games">${ic('back')}Parties</button>
-  <header class="top"><div><h1>${ldate(g.date)}</h1><div class="sub">${rs.length} joueurs${g.place?' · '+esc(g.place):''}</div></div></header>
-  <div class="chips" style="margin-bottom:18px"><span class="tag">Jeu de base</span>${EXTS.filter(e=>g.ext&&g.ext[e[0]]).map(e=>`<span class="tag">${e[1]}</span>`).join('')}</div>
+  <header class="top"><div><h1>${g.date?ldate(g.date):esc(g.label||'Date inconnue')}</h1><div class="sub">${g.date?'':'Date inconnue · '}${rs.length} joueurs${g.place?' · '+esc(g.place):''}</div></div></header>
+  <div class="chips" style="margin-bottom:18px"><span class="tag">Jeu de base</span>${EXTS.filter(e=>g.ext&&g.ext[e[0]]).map(e=>`<span class="tag">${e[1]}</span>`).join('')}${cs.some(c=>c.adj)?'<span class="tag" style="background:#4d2622;color:#ffb9b0">Total à vérifier</span>':''}</div>
   <div class="podium ${view.fresh?'reveal':''}">`+order.map(i=>{const r=top[i];return `<div class="pc p${i+1}"><div class="crown">${r.rank===1?ic('crown'):''}</div>${av(P(r.pid),i?'':'l')}<div class="nm ell">${esc(P(r.pid).name)}</div><div class="blk" style="height:${hts[i]}px"><b class="num">${r.total}</b><span>${ord(r.rank)}</span></div></div>`}).join('')+`</div>`;
   h+=`<h2>D'où viennent les points</h2><div class="card">`+rs.map(r=>`<button class="pl" data-a="go" data-n="player" data-id="${r.pid}"><div class="row">${wg(r.wonder)}
     <div class="sp"><div class="b ell">${esc(P(r.pid).name)}</div><div class="sm mut ell">${r.wonder?esc(r.wonder)+(r.side?', face '+(r.side==='A'?'jour':'nuit'):''):'Merveille non notée'}</div></div>
@@ -613,7 +616,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const t=e.target,f=t.dataset.f,d=draft;if(!f||!d)return;
   const r=d.results[t.dataset.i];
-  if(f==='date')d.date=t.value||today();
+  if(f==='date')d.date=t.value;
   else if(f==='place')d.place=t.value;
   else if(f==='note')d.note=t.value;
   else if(f==='s'){const k=t.dataset.c,v=n0(t.value);r.ng=r.ng||{};
@@ -643,13 +646,17 @@ function importData(d){
   const map={},byName=n=>db.players.find(p=>p.name.toLowerCase()===String(n).trim().toLowerCase());
   const ensure=n=>{let p=byName(n);if(!p){p={id:uid(),name:String(n).trim(),color:COLORS[db.players.length%COLORS.length]};db.players.push(p)}return p.id};
   (d.players||[]).forEach(p=>{const ex=db.players.find(x=>x.id===p.id)||byName(p.name);if(ex)map[p.id]=ex.id;else{db.players.push({id:p.id||uid(),name:p.name,color:p.color||COLORS[db.players.length%COLORS.length]});map[p.id]=db.players[db.players.length-1].id}});
-  let n=0;
+  let n=0,u=0;
   d.games.forEach(g=>{
-    if(g.id&&db.games.some(x=>x.id===g.id))return;
-    db.games.push({id:g.id||uid(),date:g.date||today(),place:g.place||'',note:g.note||'',ext:g.ext||{},created:g.created||Date.now()+n,
-      results:(g.results||[]).map(r=>({pid:r.pid?(map[r.pid]||r.pid):ensure(r.player),wonder:r.wonder||'',side:r.side||'',s:r.s||{},coins:r.coins??null,debts:r.debts??null,sci:r.sci,ari:r.ari}))});n++;
+    const i=g.id?db.games.findIndex(x=>x.id===g.id):-1;
+    if(i>=0&&!((g.rev||0)>(db.games[i].rev||0)))return;
+    const ng={id:g.id||uid(),date:g.date==null?today():g.date,place:g.place||'',note:g.note||'',ext:g.ext||{},created:g.created||Date.now()+n,rev:g.rev||0,label:g.label||'',
+      results:(g.results||[]).map(r=>({pid:r.pid?(map[r.pid]||r.pid):ensure(r.player),wonder:r.wonder||'',side:r.side||'',s:mig({...r.s}),coins:r.coins??null,debts:r.debts??null,sci:r.sci,ari:r.ari}))};
+    if(i>=0){db.games[i]=ng;u++}else{db.games.push(ng);n++}
   });
-  save();toast(pl(n,'partie')+' importée'+(n>1?'s':''));go('home');
+  // un profil provisoire (nom commençant par « ? ») qui n'a plus de partie disparaît
+  db.players=db.players.filter(p=>!p.name.startsWith('?')||db.games.some(g=>g.results.some(r=>r.pid===p.id)));
+  save();toast(pl(n,'partie')+' ajoutée'+(n>1?'s':'')+(u?', '+u+' mise'+(u>1?'s':'')+' à jour':''));go('home');
 }
 
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
