@@ -489,7 +489,10 @@ function vSettings(){
   <h2 style="margin-top:8px">Sauvegarde</h2><div class="card pad"><p class="mut sm" style="margin-bottom:14px">Tes données vivent uniquement sur cet appareil. Exporte un fichier de temps en temps pour ne rien perdre en changeant de téléphone ou en nettoyant Safari.</p>
   <button class="btn" data-a="export">Exporter mes données</button>
   <div class="btns" style="margin-top:10px"><label class="btn sec" style="cursor:pointer">Importer un fichier<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
-  <p class="mut sm" style="margin-top:14px">L'import fusionne : il ajoute les joueurs et les parties du fichier sans toucher à ce qui existe déjà.</p></div>
+  <p class="mut sm" style="margin-top:14px">L'import fusionne : il ajoute les joueurs et les parties sans toucher à ce qui existe déjà.</p></div>
+  <h2><label for="paste">Coller des parties</label></h2><div class="card pad"><p class="mut sm" style="margin-bottom:12px">Pour reprendre d'anciennes parties sans passer par un fichier : colle ici le texte de données (il commence par une accolade) puis valide.</p>
+  <textarea id="paste" rows="4" placeholder='{"games":[…]}' autocomplete="off" autocapitalize="off" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:13px"></textarea>
+  <div class="btns" style="margin-top:10px"><button class="btn sec" data-a="pasteimp">Importer ce texte</button></div></div>
   <h2>Installer sur l'iPhone</h2><div class="card pad mut sm">Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». L'appli s'ouvre ensuite en plein écran et marche sans réseau.</div>
   <h2>Zone sensible</h2><button class="btn dng" data-a="wipe">Tout effacer</button>`;
 }
@@ -582,6 +585,9 @@ document.addEventListener('click',e=>{
   if(a==='renplayer'){const p=P(b.dataset.id),n=(prompt('Nouveau nom',p.name)||'').trim();if(n){p.name=n;save();render()}return}
   if(a==='delplayer'){if(confirm('Supprimer ce profil ?')){db.players=db.players.filter(p=>p.id!==b.dataset.id);save();go('players')}return}
   if(a==='export')return exportData();
+  if(a==='pasteimp'){const t=document.getElementById('paste').value,i=t.indexOf('{'),j=t.lastIndexOf('}');
+    if(i<0||j<i)return alert("Je ne trouve pas de données dans ce texte : il doit commencer par { et finir par }.");
+    try{importData(JSON.parse(t.slice(i,j+1).replace(/[\u201c\u201d]/g,'"')))}catch(x){alert('Texte illisible : '+x.message)}return}
   if(a==='wipe'){if(confirm('Effacer TOUS les joueurs et TOUTES les parties ?')&&confirm('Vraiment sûr ? Pense à exporter avant.')){db={players:[],games:[],v:1};save();localStorage.removeItem(DKEY);go('home')}return}
   if(!d)return;
   if(a==='cancel'){if(d.editing||!d.results.length||confirm('Abandonner cette saisie ?')){localStorage.removeItem(DKEY);const id=d.editing&&d.id;draft=null;id?go('game',id):go('home')}return}
